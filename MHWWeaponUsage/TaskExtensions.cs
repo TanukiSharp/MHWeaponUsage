@@ -1,33 +1,29 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace MHWWeaponUsage
+namespace MHWWeaponUsage;
+
+public static class TaskExtensions
 {
-    public static class TaskExtensions
+    /// <summary>
+    /// Observes a task without awaiting it.
+    /// Failures are reported to <paramref name="onError"/> when provided, and left unhandled otherwise.
+    /// </summary>
+    public static async void Forget(this Task task, Action<Exception>? onError = null)
     {
-        public static async void Forget(this Task task, Action<Exception> onError = null)
+        ArgumentNullException.ThrowIfNull(task);
+
+        try
         {
-            if (task == null)
-                throw new ArgumentNullException(nameof(task));
+            if (ExecutionContext.IsFlowSuppressed() == false)
+                ExecutionContext.SuppressFlow();
 
-            try
-            {
-                if (ExecutionContext.IsFlowSuppressed() == false)
-                    ExecutionContext.SuppressFlow();
-
-                await task;
-            }
-            catch (Exception ex)
-            {
-                if (onError != null)
-                    onError(ex);
-                else
-                    throw;
-            }
+            await task;
+        }
+        catch (Exception ex) when (onError is not null)
+        {
+            onError(ex);
         }
     }
 }

@@ -1,56 +1,57 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
-namespace MHWWeaponUsage.ScalableVectorGraphics
+namespace MHWWeaponUsage.ScalableVectorGraphics;
+
+public static class Rasterizer
 {
-    public class Rasterizer
+    public static ImageSource Render(int width, int height, VectorGraphicsInfo vectorGraphicsInfo)
     {
-        public static ImageSource Render(int width, int height, VectorGraphicsInfo vectorGraphicsInfo)
+        ArgumentNullException.ThrowIfNull(vectorGraphicsInfo);
+
+        DpiScale dpiInfo = VisualTreeHelper.GetDpi(Application.Current.MainWindow);
+
+        var bitmap = new RenderTargetBitmap(
+            width,
+            height,
+            dpiInfo.PixelsPerInchX / dpiInfo.DpiScaleX,
+            dpiInfo.PixelsPerInchY / dpiInfo.DpiScaleY,
+            PixelFormats.Pbgra32
+        );
+
+        var canvas = new Canvas
         {
-            DpiScale dpiInfo = VisualTreeHelper.GetDpi(App.Current.MainWindow);
-            PixelFormat pixelFormat = PixelFormats.Pbgra32;
+            Width = vectorGraphicsInfo.Viewbox.Width,
+            Height = vectorGraphicsInfo.Viewbox.Height,
+            SnapsToDevicePixels = false,
+            UseLayoutRounding = true
+        };
 
-            var x = new RenderTargetBitmap(width, height, dpiInfo.PixelsPerInchX / dpiInfo.DpiScaleX, dpiInfo.PixelsPerInchY / dpiInfo.DpiScaleY, pixelFormat);
+        foreach (Path path in vectorGraphicsInfo.Paths)
+            canvas.Children.Add(path);
 
-            var canvas = new Canvas
-            {
-                Width = vectorGraphicsInfo.Viewbox.Width,
-                Height = vectorGraphicsInfo.Viewbox.Height,
-                SnapsToDevicePixels = false,
-                UseLayoutRounding = true
-            };
+        var viewbox = new Viewbox
+        {
+            Stretch = Stretch.Fill,
+            Width = width,
+            Height = height,
+            SnapsToDevicePixels = false,
+            UseLayoutRounding = true,
+            Child = canvas
+        };
 
-            foreach (Path path in vectorGraphicsInfo.Paths)
-                canvas.Children.Add(path);
+        var size = new Size(width, height);
 
-            var viewbox = new Viewbox
-            {
-                Stretch = Stretch.Fill,
-                Width = width,
-                Height = height,
-                SnapsToDevicePixels = false,
-                UseLayoutRounding = true,
-                Child = canvas
-            };
+        viewbox.Measure(size);
+        viewbox.Arrange(new Rect(size));
 
-            var size = new Size(width, height);
+        bitmap.Render(viewbox);
+        bitmap.Freeze();
 
-            viewbox.Measure(size);
-            viewbox.Arrange(new Rect(size));
-
-            x.Render(viewbox);
-
-            x.Freeze();
-
-            return x;
-        }
+        return bitmap;
     }
 }

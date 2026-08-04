@@ -1,98 +1,88 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Xml.Linq;
+using Stream = System.IO.Stream;
 
-namespace MHWWeaponUsage.ScalableVectorGraphics
+namespace MHWWeaponUsage.ScalableVectorGraphics;
+
+public sealed class VectorGraphicsInfo(IList<Path> paths, Rect viewbox)
 {
-    public class VectorGraphicsInfo
-    {
-        public IList<Path> Paths { get; }
-        public Rect Viewbox { get; }
+    public IList<Path> Paths { get; } = paths;
+    public Rect Viewbox { get; } = viewbox;
+}
 
-        public VectorGraphicsInfo(IList<Path> paths, Rect viewbox)
-        {
-            Paths = paths;
-            Viewbox = viewbox;
-        }
+public static class Loader
+{
+    private const string SvgNamespace = "http://www.w3.org/2000/svg";
+
+    private static readonly XName GroupName = XName.Get("g", SvgNamespace);
+    private static readonly XName PathName = XName.Get("path", SvgNamespace);
+
+    public static VectorGraphicsInfo? LoadFromFile(string svgFullFilename)
+    {
+        ArgumentNullException.ThrowIfNull(svgFullFilename);
+
+        return LoadFromXml(XDocument.Load(svgFullFilename));
     }
 
-    public class Loader
+    public static VectorGraphicsInfo? LoadFromStream(Stream stream)
     {
-        public VectorGraphicsInfo LoadFromFile(string svgFullFilename)
+        ArgumentNullException.ThrowIfNull(stream);
+
+        return LoadFromXml(XDocument.Load(stream));
+    }
+
+    public static VectorGraphicsInfo? LoadFromXml(XDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        XElement? root = document.Root;
+
+        XAttribute? viewboxAttribute = root?.Attribute("viewBox");
+        if (viewboxAttribute is null)
+            return null;
+
+        Rect viewbox = Rect.Parse(viewboxAttribute.Value);
+
+        var paths = new List<Path>();
+
+        foreach (XElement group in root!.Elements(GroupName))
         {
-            if (svgFullFilename == null)
-                throw new ArgumentNullException(nameof(svgFullFilename));
+            var geometry = new PathGeometry();
 
-            var document = XDocument.Load(svgFullFilename);
-            return LoadFromXml(document);
-        }
-
-        public VectorGraphicsInfo LoadFromStream(System.IO.Stream stream)
-        {
-            if (stream == null)
-                throw new ArgumentNullException(nameof(stream));
-
-            var document = XDocument.Load(stream);
-            return LoadFromXml(document);
-        }
-
-        public VectorGraphicsInfo LoadFromXml(XDocument document)
-        {
-            XElement root = document.Root;
-
-            XAttribute viewboxAttribute = root.Attribute("viewBox");
-            if (viewboxAttribute == null)
-                return null;
-
-            var viewbox = Rect.Parse(viewboxAttribute.Value);
-
-            var gName = XName.Get("g", "http://www.w3.org/2000/svg");
-            var pathName = XName.Get("path", "http://www.w3.org/2000/svg");
-
-            var paths = new List<Path>();
-
-            foreach (XElement g in root.Elements(gName))
+            foreach (XElement path in group.Elements(PathName))
             {
-                Brush fillBrush;
+                XAttribute? dAttribute = path.Attribute("d");
+                if (dAttribute is null)
+                    continue;
 
-                XAttribute fillAttribute = g.Attribute("fill");
-                if (fillAttribute != null)
-                {
-                    var color = (Color)ColorConverter.ConvertFromString(fillAttribute.Value);
-                    fillBrush = new SolidColorBrush(color);
-                    if (fillBrush.CanFreeze)
-                        fillBrush.Freeze();
-                }
-                else
-                    fillBrush = Brushes.Black;
-
-                var currentPathGeometry = new PathGeometry();
-
-                foreach (XElement path in g.Elements(pathName))
-                {
-                    XAttribute dAttribute = path.Attribute("d");
-                    if (dAttribute == null)
-                        continue;
-
-                    string pathValue = dAttribute.Value;
-
-                    currentPathGeometry.AddGeometry(Geometry.Parse(pathValue));
-                }
-
-                paths.Add(new Path
-                {
-                    Fill = fillBrush,
-                    Data = currentPathGeometry
-                });
+                geometry.AddGeometry(Geometry.Parse(dAttribute.Value));
             }
 
-            return new VectorGraphicsInfo(paths, viewbox);
+            paths.Add(new Path
+            {
+                Fill = CreateFillBrush(group.Attribute("fill")),
+                Data = geometry
+            });
         }
+
+        return new VectorGraphicsInfo(paths, viewbox);
+    }
+
+    private static Brush CreateFillBrush(XAttribute? fillAttribute)
+    {
+        if (fillAttribute is null)
+            return Brushes.Black;
+
+        var color = (Color)ColorConverter.ConvertFromString(fillAttribute.Value)!;
+
+        var brush = new SolidColorBrush(color);
+        if (brush.CanFreeze)
+            brush.Freeze();
+
+        return brush;
     }
 }

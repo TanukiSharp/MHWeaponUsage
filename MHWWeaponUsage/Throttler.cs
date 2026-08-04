@@ -1,36 +1,43 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System;
 using System.Threading;
-using System.Threading.Tasks;
 
-namespace MHWWeaponUsage
+namespace MHWWeaponUsage;
+
+/// <summary>
+/// Debounces an action: every call to <see cref="Reset"/> restarts the delay, and the action runs
+/// on the synchronization context captured at construction time once the delay elapses undisturbed.
+/// </summary>
+public sealed class Throttler : IDisposable
 {
-    public class Throttler
+    private readonly TimerCallback callback;
+    private readonly int timeBuffer;
+
+    private Timer? timer;
+
+    public Throttler(Action action, int timeBuffer)
     {
-        private readonly TimerCallback action;
-        private readonly int timeBuffer;
+        ArgumentNullException.ThrowIfNull(action);
 
-        private Timer timer;
+        SynchronizationContext context = SynchronizationContext.Current
+            ?? throw new InvalidOperationException($"A '{nameof(Throttler)}' must be created on a thread that has a synchronization context.");
 
-        public Throttler(Action action, int timeBuffer)
-        {
-            SynchronizationContext context = SynchronizationContext.Current;
+        var post = new SendOrPostCallback(_ => action());
 
-            var contextFunc = new SendOrPostCallback(_ => action());
-            var timerCallback = new TimerCallback(_ => context.Send(contextFunc, null));
+        callback = _ => context.Post(post, null);
+        this.timeBuffer = timeBuffer;
+    }
 
-            this.action = timerCallback;
-            this.timeBuffer = timeBuffer;
-        }
+    public void Reset()
+    {
+        if (timer is null)
+            timer = new Timer(callback, null, timeBuffer, Timeout.Infinite);
+        else
+            timer.Change(timeBuffer, Timeout.Infinite);
+    }
 
-        public void Reset()
-        {
-            if (timer == null)
-                timer = new Timer(action, null, timeBuffer, 0);
-            else
-                timer.Change(timeBuffer, 0);
-        }
+    public void Dispose()
+    {
+        timer?.Dispose();
+        timer = null;
     }
 }

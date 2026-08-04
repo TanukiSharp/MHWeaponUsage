@@ -1,194 +1,193 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 using MHWSaveUtils;
 
-namespace MHWWeaponUsage.ViewModels
+namespace MHWWeaponUsage.ViewModels;
+
+public enum Sorting
 {
-    public enum Sorting
+    Tree,
+    UsageAscending,
+    UsageDescending
+}
+
+public enum ViewType
+{
+    All,
+    LowRank,
+    HighRank,
+    MasterRank,
+    Investigations,
+    GuidingLands
+}
+
+public class RootViewModel : ViewModelBase
+{
+    private readonly ObservableCollection<AccountViewModel> accounts = [];
+    public ReadOnlyObservableCollection<AccountViewModel> Accounts { get; }
+
+    public event EventHandler? MiniModeChanged;
+    public event EventHandler? SortingChanged;
+    public event EventHandler? ViewTypeChanged;
+
+    public bool IsMiniMode
     {
-        Tree,
-        UsageAscending,
-        UsageDescending
+        get;
+        set
+        {
+            if (SetValue(ref field, value))
+                MiniModeChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
-    public enum ViewType
+    public ICommand CloseCommand { get; }
+    public ICommand MiniModeToggleCommand { get; }
+
+    public int SortingIndex
     {
-        All,
-        LowRank,
-        HighRank,
-        MasterRank,
-        Investigations,
-        GuidingLands
+        get => (int)Sorting;
+        set => Sorting = (Sorting)value;
     }
 
-    public class RootViewModel : ViewModelBase
+    public Sorting Sorting
     {
-        private readonly ObservableCollection<AccountViewModel> accounts = new ObservableCollection<AccountViewModel>();
-        public ReadOnlyObservableCollection<AccountViewModel> Accounts { get; }
-
-        public event EventHandler MiniModeChanged;
-
-        private bool isMiniMode;
-        public bool IsMiniMode
+        get;
+        set
         {
-            get { return isMiniMode; }
-            set
+            if (SetValue(ref field, value))
+                SortingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    } = Sorting.UsageAscending;
+
+    public int ViewTypeIndex
+    {
+        get => (int)ViewType;
+        set => ViewType = (ViewType)value;
+    }
+
+    public ViewType ViewType
+    {
+        get;
+        set
+        {
+            if (SetValue(ref field, value))
+                ViewTypeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    } = ViewType.All;
+
+    public SaveSlotSelectorViewModel SelectorViewModel { get; } = new SaveSlotSelectorViewModel();
+
+    private readonly Func<Task<WeaponUsageSaveSlotInfo?>> onBeginMiniMode;
+
+    private WeaponUsageSaveSlotInfo? miniModeSelection;
+
+    public RootViewModel(Func<Task<WeaponUsageSaveSlotInfo?>> onBeginMiniMode)
+    {
+        ArgumentNullException.ThrowIfNull(onBeginMiniMode);
+
+        this.onBeginMiniMode = onBeginMiniMode;
+
+        Accounts = new ReadOnlyObservableCollection<AccountViewModel>(accounts);
+
+        MiniModeToggleCommand = new AnonymousCommand(OnMiniMode);
+        CloseCommand = new AnonymousCommand(() => Application.Current.Shutdown());
+    }
+
+    private async void OnMiniMode()
+    {
+        var command = (AnonymousCommand)MiniModeToggleCommand;
+
+        command.IsEnabled = false;
+
+        try
+        {
+            if (IsMiniMode == false)
+                await TurnMiniModeOn();
+            else
+                TurnMiniModeOff();
+        }
+        finally
+        {
+            command.IsEnabled = true;
+        }
+    }
+
+    private async Task TurnMiniModeOn()
+    {
+        miniModeSelection = await onBeginMiniMode();
+
+        if (miniModeSelection is null)
+            return;
+
+        ApplyMiniModeVisibility();
+
+        IsMiniMode = true;
+    }
+
+    private void TurnMiniModeOff()
+    {
+        miniModeSelection = null;
+
+        foreach (AccountViewModel account in Accounts)
+        {
+            foreach (SaveDataSlotViewModel saveDataItem in account.SaveDataItems)
+                saveDataItem.IsVisible = true;
+
+            account.IsVisible = true;
+        }
+
+        IsMiniMode = false;
+    }
+
+    public void ApplyMiniModeVisibility()
+    {
+        if (miniModeSelection is null)
+            return;
+
+        foreach (AccountViewModel account in Accounts)
+        {
+            if (account.UserId != miniModeSelection.SaveDataInfo.UserId)
             {
-                if (SetValue(ref isMiniMode, value))
-                    MiniModeChanged?.Invoke(this, EventArgs.Empty);
+                account.IsVisible = false;
+                continue;
             }
+
+            account.IsVisible = true;
+
+            foreach (SaveDataSlotViewModel saveDataItem in account.SaveDataItems)
+                saveDataItem.IsVisible = saveDataItem.SlotNumber == miniModeSelection.SlotNumber;
+        }
+    }
+
+    public async Task Reload()
+    {
+        foreach (AccountViewModel account in accounts)
+            account.Dispose();
+
+        accounts.Clear();
+
+        var taskList = new List<Task>();
+
+        foreach (SaveDataInfo saveDataInfo in FileSystemUtils.EnumerateSaveDataInfo())
+        {
+            var accountViewModel = new AccountViewModel(this, saveDataInfo);
+            accounts.Add(accountViewModel);
+            taskList.Add(accountViewModel.InitializeAsync());
         }
 
-        public ICommand CloseCommand { get; }
-        public ICommand MiniModeToggleCommand { get; }
+        await Task.WhenAll(taskList);
 
-        public int SortingIndex
-        {
-            get { return (int)Sorting; }
-            set { Sorting = (Sorting)value; }
-        }
+        SelectorViewModel.Clear();
 
-        private Sorting sorting = Sorting.UsageAscending;
-        public Sorting Sorting
-        {
-            get { return sorting; }
-            set
-            {
-                if (SetValue(ref sorting, value))
-                    SortingChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }
+        foreach (AccountViewModel account in accounts)
+            SelectorViewModel.AddSaveData(account.UserId, account.SaveDataItems.Select(x => x.SaveSlotInfo));
 
-        public event EventHandler SortingChanged;
-
-        public int ViewTypeIndex
-        {
-            get { return (int)ViewType; }
-            set { ViewType = (ViewType)value; }
-        }
-
-        private ViewType viewType = ViewType.All;
-        public ViewType ViewType
-        {
-            get { return viewType; }
-            set
-            {
-                if (SetValue(ref viewType, value))
-                    ViewTypeChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }
-
-        public event EventHandler ViewTypeChanged;
-
-        public SaveSlotSelectorViewModel SelectorViewModel { get; } = new SaveSlotSelectorViewModel();
-
-        private WeaponUsageSaveSlotInfo miniModeSelectiion;
-        private readonly Func<Task<WeaponUsageSaveSlotInfo>> onBeginMiniMode;
-
-        public RootViewModel(Func<Task<WeaponUsageSaveSlotInfo>> onBeginMiniMode)
-        {
-            this.onBeginMiniMode = onBeginMiniMode;
-
-            Accounts = new ReadOnlyObservableCollection<AccountViewModel>(accounts);
-
-            MiniModeToggleCommand = new AnonymousCommand(OnMiniMode);
-            CloseCommand = new AnonymousCommand(() => App.Current.Shutdown());
-        }
-
-        private async void OnMiniMode()
-        {
-            ((AnonymousCommand)MiniModeToggleCommand).IsEnabled = false;
-
-            try
-            {
-                if (IsMiniMode == false)
-                    await TurnMiniModeOn();
-                else
-                    await TurnMiniModeOff();
-            }
-            finally
-            {
-                ((AnonymousCommand)MiniModeToggleCommand).IsEnabled = true;
-            }
-        }
-
-        private async Task TurnMiniModeOn()
-        {
-            miniModeSelectiion = await onBeginMiniMode();
-
-            if (miniModeSelectiion == null)
-                return;
-
+        if (IsMiniMode)
             ApplyMiniModeVisibility();
-
-            IsMiniMode = true;
-        }
-
-        public void ApplyMiniModeVisibility()
-        {
-            if (miniModeSelectiion == null)
-                return;
-
-            foreach (AccountViewModel account in Accounts)
-            {
-                if (account.UserId == miniModeSelectiion.SaveDataInfo.UserId)
-                {
-                    account.IsVisible = true;
-                    foreach (SaveDataSlotViewModel saveDataItem in account.SaveDataItems)
-                        saveDataItem.IsVisible = saveDataItem.SlotNumber == miniModeSelectiion.SlotNumber;
-                }
-                else
-                    account.IsVisible = false;
-            }
-        }
-
-        private Task TurnMiniModeOff()
-        {
-            miniModeSelectiion = null;
-
-            foreach (AccountViewModel account in Accounts)
-            {
-                foreach (SaveDataSlotViewModel saveDataItem in account.SaveDataItems)
-                    saveDataItem.IsVisible = true;
-                account.IsVisible = true;
-            }
-
-            IsMiniMode = false;
-
-            return Task.CompletedTask;
-        }
-
-        public async Task Reload()
-        {
-            foreach (AccountViewModel account in accounts)
-                account.Dispose();
-
-            accounts.Clear();
-
-            var taskList = new List<Task>();
-
-            foreach (SaveDataInfo saveDataInfo in FileSystemUtils.EnumerateSaveDataInfo())
-            {
-                var accountViewModel = new AccountViewModel(this, saveDataInfo);
-                accounts.Add(accountViewModel);
-                taskList.Add(accountViewModel.InitializeAsync());
-            }
-
-            await Task.WhenAll(taskList);
-
-            SelectorViewModel.Clear();
-            foreach (AccountViewModel account in accounts)
-                SelectorViewModel.AddSaveData(account.UserId, account.SaveDataItems.Select(x => x.SaveSlotInfo));
-
-            if (IsMiniMode)
-                ApplyMiniModeVisibility();
-        }
     }
 }

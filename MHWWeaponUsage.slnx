@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MHWWeaponUsage/MHWWeaponUsage.csproj" />
+  <Project Path="MHWSaveUtils/MHWSaveUtils/MHWSaveUtils.csproj" />
+</Solution>

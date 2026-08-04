@@ -1,47 +1,25 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.Globalization;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Data;
 using MHWWeaponUsage.ScalableVectorGraphics;
 
-namespace MHWWeaponUsage.ValueConverters
+namespace MHWWeaponUsage.ValueConverters;
+
+public sealed class WeaponEnumToImageSourceValueConverter() : EnumToImageSourceValueConverter("Icons/Weapons");
+
+public abstract class EnumToImageSourceValueConverter(string relativeDirectory) : IValueConverter
 {
-    public class WeaponEnumToImageSourceValueConverter : EnumToImageSourceValueConverter
+    public virtual object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        public WeaponEnumToImageSourceValueConverter()
-            : base("Icons/Weapons")
-        {
-        }
-    }
-
-    public abstract class EnumToImageSourceValueConverter : IValueConverter
-    {
-        private readonly string relativeDirectory;
-
-        protected EnumToImageSourceValueConverter(string relativeDirectory)
-        {
-            this.relativeDirectory = relativeDirectory;
-        }
-
-        public virtual object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            if (value == null || parameter == null)
-                return null;
-
-            string strType = value.ToString();
-
-            if (parameter is string strParam && int.TryParse(strParam, out int rasterSize))
-                return RasterizedImageContainer.GetRasterizedImage(rasterSize, $"{relativeDirectory}/{strType}.svg");
-
+        if (value is null)
             return null;
-        }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
+        if (parameter is string strParam && int.TryParse(strParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out int rasterSize))
+            return RasterizedImageContainer.GetRasterizedImage(rasterSize, $"{relativeDirectory}/{value}.svg");
+
+        return null;
     }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
 }

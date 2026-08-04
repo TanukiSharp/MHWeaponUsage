@@ -1,37 +1,24 @@
-﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Windows.Threading;
 
-namespace MHWWeaponUsage.ViewModels
+namespace MHWWeaponUsage.ViewModels;
+
+public abstract class ViewModelBase : INotifyPropertyChanged
 {
-    public abstract class ViewModelBase : INotifyPropertyChanged
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected bool SetValue<T>(ref T storage, T value, [CallerMemberName] string? propertyName = null)
     {
-        public Dispatcher Dispatcher { get; }
-
-        protected ViewModelBase()
-        {
-            Dispatcher = Dispatcher.CurrentDispatcher;
-        }
-
-        protected bool SetValue<T>(ref T field, T value, [CallerMemberName]string propertyName = null)
-        {
-            if (EqualityComparer<T>.Default.Equals(field, value) == false)
-            {
-                field = value;
-                NotifyPropertyChanged(propertyName);
-                return true;
-            }
-
+        if (EqualityComparer<T>.Default.Equals(storage, value))
             return false;
-        }
 
-        protected void NotifyPropertyChanged([CallerMemberName]string propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
+        storage = value;
+        NotifyPropertyChanged(propertyName);
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        return true;
     }
+
+    protected void NotifyPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
