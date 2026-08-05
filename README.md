@@ -4,12 +4,12 @@ DO NOT use this code, in part or in totality, to cheat, or produce code that wou
 
 # Download
 
-Current version: <b><a href="https://tanukisharp.github.io/MHWeaponUsage/download.html">0.1.3.0</a></b><br/>
-Last modification: 2020/07/13
+Current version (Wilds): <b><a href="https://tanukisharp.github.io/MHWeaponUsage/download.html">0.2.0</a></b><br/>
+Last modification: 2026/08/05
 
 # Overview
 
-This application displays the current weapon usage, for Monster Hunter: World and Iceborne.
+This application displays the current weapon usage, for Monster Hunter: World and Wilds.
 
 The display is based on your save files (all of them) and updated immediately when save change is detected.
 
@@ -35,7 +35,7 @@ To enter mini-mode, simply click the `Mini mode` button. To exit mini mode, righ
 
 When switching to mini-mode, the application prompts you for the save data slot to display. If you have only one, there is no prompt.
 
-Also, in this mode, the application remain always on top of other windows, so you can have it as overlay within the game. Note that this works only with the game in windowed mode (probably), never tested in full-screen mode.
+Also, in this mode, the application remains always on top of other windows, so you can have it as overlay within the game. Note that this works only with the game in windowed mode (probably), never tested in full-screen mode.
 
 Additionally, in mini mode, you can use mouse wheel to zoom the window in and out.
 
@@ -54,10 +54,8 @@ You can sort the weapon usage in 3 different ways:
 - `Usage (ascending)`: Weapons are ordered from left to right, the less used to the most used
 - `Usage (descending)`: Weapons are ordered from left to right, the most used to the less used
 
-## View
-
-The view selector lets you choose if you want to see only `Low rank` weapon usage, `High rank`, `Master rank`, `Investigations`, `Guiding Lands` or the total of all (`All`). Just like in the game.
+For Wilds, there is a Sub weapon sorting, with the same values as the main weapon sorting, and with an additional "Follow main" sorting, which aligns the secondary weapon sorting on the main weapon sorting.
 
 # Thanks
 
-v00d00y, Asterisk, Fusion
+v00d00y, Asterisk, Fusion, mi5hmash

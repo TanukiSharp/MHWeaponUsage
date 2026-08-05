@@ -9,3 +9,6 @@ packages/
 
 # Raw save data dumps produced by MHWildsSaveTool while reverse engineering the offsets.
 dumps/
+
+# Publish staging folder produced by dotnet publish before zipping into Distributions/.
+publish/
