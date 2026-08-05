@@ -4,7 +4,7 @@ DO NOT use this code, in part or in totality, to cheat, or produce code that wou
 
 # Download
 
-Current version: <b><a href="https://tanukisharp.github.io/MHWWeaponUsage/download.html">0.1.3.0</a></b><br/>
+Current version: <b><a href="https://tanukisharp.github.io/MHWeaponUsage/download.html">0.1.3.0</a></b><br/>
 Last modification: 2020/07/13
 
 # Overview

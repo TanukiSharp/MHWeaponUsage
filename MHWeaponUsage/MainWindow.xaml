@@ -1,0 +1,12 @@
+﻿<Window x:Class="MHWeaponUsage.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:MHWeaponUsage"
+        xmlns:bhv="clr-namespace:MHWeaponUsage.Behaviors"
+        mc:Ignorable="d"
+        bhv:MouseWheelToZoomFactorBehavior.IsAttached="True"
+        Title="MH Weapon Usage" Height="450" Width="800" WindowStartupLocation="CenterScreen" AllowsTransparency="True" WindowStyle="None" SizeToContent="WidthAndHeight" Background="#01000000">
+    <ContentControl Content="{Binding Path=., Mode=OneTime}" ContentTemplate="{StaticResource RootView}" Focusable="False"/>
+</Window>

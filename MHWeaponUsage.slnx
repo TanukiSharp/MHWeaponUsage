@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="MHWeaponUsage/MHWeaponUsage.csproj" />
+  <Project Path="MHWildsSaveUtils/MHWildsSaveUtils.csproj" />
+  <Project Path="MHWildsSaveTool/MHWildsSaveTool.csproj" />
+  <Project Path="MandarinJuice/MandarinJuiceCore/MandarinJuiceCore.csproj" />
+</Solution>
