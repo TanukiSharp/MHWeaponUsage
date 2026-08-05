@@ -1,28 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using MHWSaveUtils;
+using MHWildsSaveUtils;
 using MHWWeaponUsage.ScalableVectorGraphics;
 
 namespace MHWWeaponUsage.ViewModels;
-
-public enum WeaponType
-{
-    GreatSword,
-    LongSword,
-    SwordAndShield,
-    DualBlades,
-    Hammer,
-    HuntingHorn,
-    Lance,
-    Gunlance,
-    SwitchAxe,
-    ChargeBlade,
-    InsectGlaive,
-    LightBowgun,
-    HeavyBowgun,
-    Bow
-}
 
 public sealed class WeaponUsageValueViewModel
 {
@@ -30,11 +12,11 @@ public sealed class WeaponUsageValueViewModel
     private const double ScaleMax = 0.75;
 
     public WeaponType WeaponType { get; }
-    public ushort Count { get; }
+    public int Count { get; }
     public double Ratio { get; }
     public double Scale { get; }
 
-    public WeaponUsageValueViewModel(WeaponType weaponType, ushort count, double ratio)
+    public WeaponUsageValueViewModel(WeaponType weaponType, int count, double ratio)
     {
         WeaponType = weaponType;
         Count = count;
@@ -49,104 +31,91 @@ public interface IZoomFactorController
     double ZoomFactor { get; set; }
 }
 
-public sealed class WeaponUsageViewModel : ViewModelBase, IDisposable, IZoomFactorController
+/// <summary>
+/// One row of weapon counters, either the main weapon one or the secondary weapon one. Each row
+/// sorts itself independently, which is why the sorting it listens to is passed in.
+/// </summary>
+public sealed class WeaponUsageRowViewModel : ViewModelBase, IDisposable, IZoomFactorController
 {
-    private static readonly WeaponType[] weaponTypes = Enum.GetValues<WeaponType>();
-
-    public static double PersistedZoomFactor { get; private set; } = 1.0;
-
-    public bool IsVisible
-    {
-        get;
-        private set => SetValue(ref field, value);
-    }
-
     public IList<WeaponUsageValueViewModel>? Values
     {
         get;
         private set => SetValue(ref field, value);
     }
 
+    /// <summary>
+    /// Zoom of the row, which is really the application wide one: rows have to stay in step, as
+    /// the mouse wheel only ever reaches the row it is over.
+    /// </summary>
     public double ZoomFactor
     {
-        get;
-        set
-        {
-            if (SetValue(ref field, value))
-            {
-                PersistedZoomFactor = field;
-                refreshRendersThrottler.Reset();
-            }
-        }
-    } = PersistedZoomFactor;
-
-    private readonly Throttler refreshRendersThrottler;
-    private readonly RootViewModel rootViewModel;
-    private readonly IReadOnlyList<WeaponUsageValueViewModel> viewModels;
-    private readonly ViewType viewType;
-
-    static WeaponUsageViewModel()
-    {
-        RasterizedImageContainer.Initialize(() => PersistedZoomFactor);
+        get => rootViewModel.ZoomFactor;
+        set => rootViewModel.ZoomFactor = value;
     }
 
-    public WeaponUsageViewModel(RootViewModel rootViewModel, ViewType viewType, WeaponUsage weaponUsage)
+    /// <summary>
+    /// The weapons in their current display order, which the secondary row uses to mirror the
+    /// main one.
+    /// </summary>
+    public IReadOnlyList<WeaponType> WeaponOrder => [.. (Values ?? []).Select(x => x.WeaponType)];
+
+    private readonly RootViewModel rootViewModel;
+    private readonly IReadOnlyList<WeaponUsageValueViewModel> viewModels;
+
+    public WeaponUsageRowViewModel(RootViewModel rootViewModel, IReadOnlyList<int> counts)
     {
         ArgumentNullException.ThrowIfNull(rootViewModel);
+        ArgumentNullException.ThrowIfNull(counts);
 
         this.rootViewModel = rootViewModel;
-        this.viewType = viewType;
 
-        refreshRendersThrottler = new Throttler(ForceRender, 500);
-
-        ushort[] arrayValues =
-        [
-            weaponUsage.GreatSword,
-            weaponUsage.LongSword,
-            weaponUsage.SwordAndShield,
-            weaponUsage.DualBlades,
-            weaponUsage.Hammer,
-            weaponUsage.HuntingHorn,
-            weaponUsage.Lance,
-            weaponUsage.Gunlance,
-            weaponUsage.SwitchAxe,
-            weaponUsage.ChargeBlade,
-            weaponUsage.InsectGlaive,
-            weaponUsage.LightBowgun,
-            weaponUsage.HeavyBowgun,
-            weaponUsage.Bow
-        ];
-
-        ushort min = arrayValues.Min();
-        ushort max = arrayValues.Max();
+        int min = counts.Min();
+        int max = counts.Max();
 
         double length = max - min;
 
-        viewModels = [.. arrayValues.Select((wu, i) => new WeaponUsageValueViewModel(weaponTypes[i], wu, length > 0 ? (wu - min) / length : 1.0))];
+        viewModels =
+        [
+            .. WeaponTypeExtensions.DisplayOrder.Select(weaponType =>
+            {
+                int count = counts[(int)weaponType];
+                return new WeaponUsageValueViewModel(weaponType, count, length > 0 ? (count - min) / length : 1.0);
+            })
+        ];
 
-        Values = [.. ApplySorting()];
-        IsVisible = viewType == rootViewModel.ViewType;
-
-        rootViewModel.SortingChanged += OnSortingChanged;
-        rootViewModel.ViewTypeChanged += OnViewTypeChanged;
+        rootViewModel.ZoomFactorChanged += OnZoomFactorChanged;
+        rootViewModel.RenderRefreshRequested += OnRenderRefreshRequested;
     }
 
-    private void OnSortingChanged(object? sender, EventArgs e) => Values = [.. ApplySorting()];
+    private void OnZoomFactorChanged(object? sender, EventArgs e) => NotifyPropertyChanged(nameof(ZoomFactor));
 
-    private void OnViewTypeChanged(object? sender, EventArgs e) => IsVisible = viewType == rootViewModel.ViewType;
+    private void OnRenderRefreshRequested(object? sender, EventArgs e) => ForceRender();
 
-    private IEnumerable<WeaponUsageValueViewModel> ApplySorting() => rootViewModel.Sorting switch
+    /// <summary>
+    /// Orders the row by one of the plain sortings.
+    /// </summary>
+    public void ApplySorting(Sorting sorting) => Values = sorting switch
     {
-        Sorting.Tree => viewModels.OrderBy(x => x.WeaponType),
-        Sorting.UsageAscending => viewModels.OrderBy(x => x.Count),
-        Sorting.UsageDescending => viewModels.OrderByDescending(x => x.Count),
-        _ => throw new InvalidOperationException($"Unknown sorting type '{rootViewModel.Sorting}'")
+        // The view models are built in the order the game displays the weapons, which is what
+        // 'Tree' means here, so their natural order is already the right one.
+        Sorting.Tree => [.. viewModels],
+        Sorting.UsageAscending => [.. viewModels.OrderBy(x => x.Count)],
+        Sorting.UsageDescending => [.. viewModels.OrderByDescending(x => x.Count)],
+        _ => throw new InvalidOperationException($"Unknown sorting type '{sorting}'")
     };
 
-    public void ForceRender()
+    /// <summary>
+    /// Orders the row to match the given weapon order, so that it lines up with another row.
+    /// </summary>
+    public void ApplySorting(IReadOnlyList<WeaponType> weaponOrder)
     {
-        RasterizedImageContainer.ClearCache();
+        ArgumentNullException.ThrowIfNull(weaponOrder);
 
+        Values = [.. weaponOrder.Select(weaponType => viewModels.First(x => x.WeaponType == weaponType))];
+    }
+
+    private void ForceRender()
+    {
         // Classic MVVM hack to force re-render of the view from view model.
         IList<WeaponUsageValueViewModel>? originalValues = Values;
         Values = null;
@@ -155,9 +124,73 @@ public sealed class WeaponUsageViewModel : ViewModelBase, IDisposable, IZoomFact
 
     public void Dispose()
     {
-        rootViewModel.SortingChanged -= OnSortingChanged;
-        rootViewModel.ViewTypeChanged -= OnViewTypeChanged;
+        rootViewModel.ZoomFactorChanged -= OnZoomFactorChanged;
+        rootViewModel.RenderRefreshRequested -= OnRenderRefreshRequested;
+    }
+}
 
-        refreshRendersThrottler.Dispose();
+/// <summary>
+/// Weapon usage of one quest category view: a main weapon row and a secondary weapon row.
+/// </summary>
+public sealed class WeaponUsageViewModel : ViewModelBase, IDisposable
+{
+    public ViewType ViewType { get; }
+    public string Title { get; }
+
+    public WeaponUsageRowViewModel Main { get; }
+    public WeaponUsageRowViewModel Sub { get; }
+
+    public bool IsVisible
+    {
+        get;
+        private set => SetValue(ref field, value);
+    }
+
+    private readonly RootViewModel rootViewModel;
+
+    public WeaponUsageViewModel(RootViewModel rootViewModel, ViewType viewType, IReadOnlyList<int> main, IReadOnlyList<int> sub)
+    {
+        ArgumentNullException.ThrowIfNull(rootViewModel);
+
+        this.rootViewModel = rootViewModel;
+
+        ViewType = viewType;
+        Title = viewType.ToDisplayName();
+
+        Main = new WeaponUsageRowViewModel(rootViewModel, main);
+        Sub = new WeaponUsageRowViewModel(rootViewModel, sub);
+
+        ApplySorting();
+
+        IsVisible = viewType == rootViewModel.ViewType;
+
+        rootViewModel.ViewTypeChanged += OnViewTypeChanged;
+        rootViewModel.SortingChanged += OnSortingChanged;
+    }
+
+    private void OnViewTypeChanged(object? sender, EventArgs e) => IsVisible = ViewType == rootViewModel.ViewType;
+
+    private void OnSortingChanged(object? sender, EventArgs e) => ApplySorting();
+
+    /// <summary>
+    /// Sorts both rows. The main one goes first, as the secondary one may have to mirror it.
+    /// </summary>
+    private void ApplySorting()
+    {
+        Main.ApplySorting(rootViewModel.MainSorting);
+
+        if (rootViewModel.SubSorting.ToSorting() is Sorting subSorting)
+            Sub.ApplySorting(subSorting);
+        else
+            Sub.ApplySorting(Main.WeaponOrder);
+    }
+
+    public void Dispose()
+    {
+        rootViewModel.ViewTypeChanged -= OnViewTypeChanged;
+        rootViewModel.SortingChanged -= OnSortingChanged;
+
+        Main.Dispose();
+        Sub.Dispose();
     }
 }

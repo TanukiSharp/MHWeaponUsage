@@ -4,8 +4,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
-using MHWSaveUtils;
+using MHWildsSaveUtils;
 using MHWWeaponUsage.ViewModels;
 
 namespace MHWWeaponUsage;
@@ -42,28 +43,70 @@ public partial class MainWindow : Window
         monitorScaleY = source.CompositionTarget.TransformToDevice.M22;
     }
 
-    private void RootViewModel_MiniModeChanged(object? sender, EventArgs e) => Topmost = rootViewModel.IsMiniMode;
+    private void RootViewModel_MiniModeChanged(object? sender, EventArgs e)
+    {
+        Topmost = rootViewModel.IsMiniMode;
 
-    private Task<WeaponUsageSaveSlotInfo?> OnBeginMiniMode()
+        KeepMiniModeOnScreen();
+    }
+
+    protected override void OnLocationChanged(EventArgs e)
+    {
+        base.OnLocationChanged(e);
+
+        KeepMiniModeOnScreen();
+    }
+
+    /// <summary>
+    /// Keeps the mini mode overlay from going above the top of the screen it sits on, where its
+    /// title-less window would be impossible to grab and drag back down.
+    /// </summary>
+    private void KeepMiniModeOnScreen()
+    {
+        if (rootViewModel.IsMiniMode == false || double.IsNaN(Top))
+            return;
+
+        // The monitor edge comes back in physical pixels, whereas Top is in device independent
+        // ones, so it has to go through the scale of the screen the window is currently on. On a
+        // monitor placed above the primary one, this is legitimately negative.
+        if (MonitorInterop.GetMonitorTop(new WindowInteropHelper(this).Handle) is not int monitorTop)
+            return;
+
+        double minimumTop = monitorTop / GetMonitorScaleY();
+
+        // Assigning Top raises LocationChanged again, but only once: the clamped value is not
+        // below the limit any more.
+        if (Top < minimumTop)
+            Top = minimumTop;
+    }
+
+    private double GetMonitorScaleY()
+    {
+        PresentationSource? source = PresentationSource.FromVisual(this);
+
+        return source?.CompositionTarget?.TransformToDevice.M22 ?? monitorScaleY;
+    }
+
+    private Task<WeaponUsageSaveSlot?> OnBeginMiniMode()
     {
         int saveSlotCount = rootViewModel.Accounts.Sum(x => x.SaveDataItems.Count);
 
         if (saveSlotCount == 0)
-            return Task.FromResult<WeaponUsageSaveSlotInfo?>(null);
+            return Task.FromResult<WeaponUsageSaveSlot?>(null);
 
         if (saveSlotCount == 1)
         {
             foreach (AccountViewModel account in rootViewModel.Accounts)
             {
                 if (account.SaveDataItems.Count == 1)
-                    return Task.FromResult<WeaponUsageSaveSlotInfo?>(account.SaveDataItems[0].SaveSlotInfo);
+                    return Task.FromResult<WeaponUsageSaveSlot?>(account.SaveDataItems[0].SaveSlotInfo);
             }
         }
 
         var selectorWindow = new SaveSlotSelectorWindow(rootViewModel.SelectorViewModel);
 
         if (selectorWindow.ShowDialog() != true)
-            return Task.FromResult<WeaponUsageSaveSlotInfo?>(null);
+            return Task.FromResult<WeaponUsageSaveSlot?>(null);
 
         return Task.FromResult(rootViewModel.SelectorViewModel.SelectedWeaponUsage);
     }

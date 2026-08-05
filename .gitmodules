@@ -1,4 +1,4 @@
-[submodule "MHWSaveUtils"]
-	path = MHWSaveUtils
-	url = git@github.com:TanukiSharp/MHWSaveUtils.git
-	branch = master
+[submodule "MandarinJuice"]
+	path = MandarinJuice
+	url = https://github.com/mi5hmash/MandarinJuice.git
+	branch = main

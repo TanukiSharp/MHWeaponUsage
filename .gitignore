@@ -6,3 +6,6 @@ obj/
 MHW-SaveData.hsl
 
 packages/
+
+# Raw save data dumps produced by MHWildsSaveTool while reverse engineering the offsets.
+dumps/

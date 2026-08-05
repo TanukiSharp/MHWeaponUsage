@@ -1,15 +1,16 @@
 using System;
-using MHWSaveUtils;
+using System.Collections.Generic;
+using System.Linq;
+using MHWildsSaveUtils;
 
 namespace MHWWeaponUsage.ViewModels;
 
 public sealed class SaveDataSlotViewModel : ViewModelBase, IDisposable
 {
     public int SlotNumber { get; }
-    public string Name { get; }
-    public uint HR { get; }
-    public uint MR { get; }
+    public string HunterName { get; }
     public string Playtime { get; }
+    public int QuestCount { get; }
 
     public bool IsVisible
     {
@@ -17,16 +18,14 @@ public sealed class SaveDataSlotViewModel : ViewModelBase, IDisposable
         set => SetValue(ref field, value);
     } = true;
 
-    public WeaponUsageViewModel LowRank { get; }
-    public WeaponUsageViewModel HighRank { get; }
-    public WeaponUsageViewModel MasterRank { get; }
-    public WeaponUsageViewModel Investigations { get; }
-    public WeaponUsageViewModel GuidingLands { get; }
-    public WeaponUsageViewModel All { get; }
+    /// <summary>
+    /// One entry per view of the selector, aggregates included. Only the selected one is visible.
+    /// </summary>
+    public IReadOnlyList<WeaponUsageViewModel> Views { get; }
 
-    public WeaponUsageSaveSlotInfo SaveSlotInfo { get; }
+    public WeaponUsageSaveSlot SaveSlotInfo { get; }
 
-    public SaveDataSlotViewModel(RootViewModel rootViewModel, WeaponUsageSaveSlotInfo saveSlotInfo)
+    public SaveDataSlotViewModel(RootViewModel rootViewModel, WeaponUsageSaveSlot saveSlotInfo)
     {
         ArgumentNullException.ThrowIfNull(rootViewModel);
         ArgumentNullException.ThrowIfNull(saveSlotInfo);
@@ -34,34 +33,41 @@ public sealed class SaveDataSlotViewModel : ViewModelBase, IDisposable
         SaveSlotInfo = saveSlotInfo;
 
         SlotNumber = saveSlotInfo.SlotNumber;
-        Name = saveSlotInfo.Name;
-        HR = saveSlotInfo.HR;
-        MR = saveSlotInfo.MR;
-        Playtime = MiscUtils.PlaytimeToGameString(saveSlotInfo.Playtime);
+        HunterName = saveSlotInfo.HunterName;
+        Playtime = saveSlotInfo.PlaytimeText;
+        QuestCount = saveSlotInfo.QuestCount;
 
-        LowRank = new WeaponUsageViewModel(rootViewModel, ViewType.LowRank, saveSlotInfo.LowRank);
-        HighRank = new WeaponUsageViewModel(rootViewModel, ViewType.HighRank, saveSlotInfo.HighRank);
-        MasterRank = new WeaponUsageViewModel(rootViewModel, ViewType.MasterRank, saveSlotInfo.MasterRank);
-        Investigations = new WeaponUsageViewModel(rootViewModel, ViewType.Investigations, saveSlotInfo.Investigations);
-        GuidingLands = new WeaponUsageViewModel(rootViewModel, ViewType.GuidingLands, saveSlotInfo.GuidingLands);
+        Views = [.. ViewTypeExtensions.All.Select(viewType => Build(rootViewModel, saveSlotInfo, viewType))];
+    }
 
-        WeaponUsage all =
-            saveSlotInfo.LowRank +
-            saveSlotInfo.HighRank +
-            saveSlotInfo.MasterRank +
-            saveSlotInfo.Investigations +
-            saveSlotInfo.GuidingLands;
+    private static WeaponUsageViewModel Build(RootViewModel rootViewModel, WeaponUsageSaveSlot slot, ViewType viewType)
+    {
+        QuestCategory? category = viewType.ToQuestCategory();
 
-        All = new WeaponUsageViewModel(rootViewModel, ViewType.All, all);
+        if (category is null)
+        {
+            // One of the two aggregates.
+            (int[] main, int[] sub) = WildsWeaponUsageReader.GetTotals(
+                slot.Categories,
+                includeArena: viewType == ViewType.AllQuests);
+
+            return new WeaponUsageViewModel(rootViewModel, viewType, main, sub);
+        }
+
+        WeaponUsageCategory? counters = slot.GetCategory(category.Value);
+
+        // A category the hunter never played has no record in the save data, so it shows as zeroes
+        // rather than disappearing from the selector.
+        return new WeaponUsageViewModel(
+            rootViewModel,
+            viewType,
+            counters?.MainWeaponUseCount ?? new int[WeaponTypeExtensions.Count],
+            counters?.SubWeaponUseCount ?? new int[WeaponTypeExtensions.Count]);
     }
 
     public void Dispose()
     {
-        LowRank.Dispose();
-        HighRank.Dispose();
-        MasterRank.Dispose();
-        Investigations.Dispose();
-        GuidingLands.Dispose();
-        All.Dispose();
+        foreach (WeaponUsageViewModel view in Views)
+            view.Dispose();
     }
 }

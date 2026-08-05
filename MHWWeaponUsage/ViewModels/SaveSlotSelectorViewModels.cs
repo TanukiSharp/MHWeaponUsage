@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Input;
-using MHWSaveUtils;
+using MHWildsSaveUtils;
 
 namespace MHWWeaponUsage.ViewModels;
 
@@ -16,19 +16,17 @@ public class SelectorSaveDataSlotViewModel : ViewModelBase
     }
 
     public int SlotNumber { get; }
-    public string Name { get; }
-    public uint HR { get; }
-    public uint MR { get; }
+    public string HunterName { get; }
     public string Playtime { get; }
-    public uint Zeni { get; }
+    public int QuestCount { get; }
 
     public ICommand SelectionCommand { get; }
 
-    public WeaponUsageSaveSlotInfo WeaponUsage { get; }
+    public WeaponUsageSaveSlot WeaponUsage { get; }
 
     private readonly Action onSelection;
 
-    public SelectorSaveDataSlotViewModel(Action onSelection, WeaponUsageSaveSlotInfo saveDataInfo)
+    public SelectorSaveDataSlotViewModel(Action onSelection, WeaponUsageSaveSlot saveDataInfo)
     {
         ArgumentNullException.ThrowIfNull(onSelection);
         ArgumentNullException.ThrowIfNull(saveDataInfo);
@@ -38,11 +36,9 @@ public class SelectorSaveDataSlotViewModel : ViewModelBase
         WeaponUsage = saveDataInfo;
 
         SlotNumber = saveDataInfo.SlotNumber;
-        Name = saveDataInfo.Name;
-        HR = saveDataInfo.HR;
-        MR = saveDataInfo.MR;
-        Playtime = MiscUtils.PlaytimeToGameString(saveDataInfo.Playtime);
-        Zeni = saveDataInfo.Zeni;
+        HunterName = saveDataInfo.HunterName;
+        Playtime = saveDataInfo.PlaytimeText;
+        QuestCount = saveDataInfo.QuestCount;
 
         SelectionCommand = new AnonymousCommand(OnSelection);
     }
@@ -59,7 +55,7 @@ public class SelectorAccountViewModel : ViewModelBase
     public string UserId { get; }
     public IReadOnlyCollection<SelectorSaveDataSlotViewModel> SaveDataSlots { get; }
 
-    public SelectorAccountViewModel(Action onSelection, string userId, IEnumerable<WeaponUsageSaveSlotInfo> saveDataSlots)
+    public SelectorAccountViewModel(Action onSelection, string userId, IEnumerable<WeaponUsageSaveSlot> saveDataSlots)
     {
         UserId = userId;
 
@@ -77,7 +73,7 @@ public class SaveSlotSelectorViewModel : ViewModelBase
 
     public event EventHandler? SelectionDone;
 
-    public WeaponUsageSaveSlotInfo? SelectedWeaponUsage => Accounts
+    public WeaponUsageSaveSlot? SelectedWeaponUsage => Accounts
         .SelectMany(account => account.SaveDataSlots)
         .FirstOrDefault(saveDataSlot => saveDataSlot.IsSelected)
         ?.WeaponUsage;
@@ -93,7 +89,7 @@ public class SaveSlotSelectorViewModel : ViewModelBase
             saveDataSlot.IsSelected = false;
     }
 
-    public void AddSaveData(string userId, IEnumerable<WeaponUsageSaveSlotInfo> saveDataSlotItems)
+    public void AddSaveData(string userId, IEnumerable<WeaponUsageSaveSlot> saveDataSlotItems)
         => accounts.Add(new SelectorAccountViewModel(OnSelection, userId, saveDataSlotItems));
 
     private void OnSelection() => SelectionDone?.Invoke(this, EventArgs.Empty);

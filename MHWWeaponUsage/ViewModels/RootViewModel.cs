@@ -5,28 +5,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
-using MHWSaveUtils;
+using MHWildsSaveUtils;
+using MHWWeaponUsage.ScalableVectorGraphics;
 
 namespace MHWWeaponUsage.ViewModels;
 
-public enum Sorting
-{
-    Tree,
-    UsageAscending,
-    UsageDescending
-}
-
-public enum ViewType
-{
-    All,
-    LowRank,
-    HighRank,
-    MasterRank,
-    Investigations,
-    GuidingLands
-}
-
-public class RootViewModel : ViewModelBase
+public class RootViewModel : ViewModelBase, IZoomFactorController
 {
     private readonly ObservableCollection<AccountViewModel> accounts = [];
     public ReadOnlyObservableCollection<AccountViewModel> Accounts { get; }
@@ -48,13 +32,17 @@ public class RootViewModel : ViewModelBase
     public ICommand CloseCommand { get; }
     public ICommand MiniModeToggleCommand { get; }
 
-    public int SortingIndex
+    public int MainSortingIndex
     {
-        get => (int)Sorting;
-        set => Sorting = (Sorting)value;
+        get => (int)MainSorting;
+        set => MainSorting = (Sorting)value;
     }
 
-    public Sorting Sorting
+    /// <summary>
+    /// Sorting of the main weapon row. The secondary weapon row sorts separately, so that both
+    /// rows can be read on their own terms.
+    /// </summary>
+    public Sorting MainSorting
     {
         get;
         set
@@ -63,6 +51,26 @@ public class RootViewModel : ViewModelBase
                 SortingChanged?.Invoke(this, EventArgs.Empty);
         }
     } = Sorting.UsageAscending;
+
+    public int SubSortingIndex
+    {
+        get => (int)SubSorting;
+        set => SubSorting = (SubSorting)value;
+    }
+
+    /// <summary>
+    /// Sorting of the secondary weapon row, which by default mirrors the main one so that both
+    /// rows line up weapon by weapon.
+    /// </summary>
+    public SubSorting SubSorting
+    {
+        get;
+        set
+        {
+            if (SetValue(ref field, value))
+                SortingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    } = SubSorting.FollowMain;
 
     public int ViewTypeIndex
     {
@@ -78,19 +86,84 @@ public class RootViewModel : ViewModelBase
             if (SetValue(ref field, value))
                 ViewTypeChanged?.Invoke(this, EventArgs.Empty);
         }
-    } = ViewType.All;
+    } = ViewType.AllQuests;
+
+    /// <summary>
+    /// Zoom factor of the weapon rows. It is shared by every row of every slot, otherwise the two
+    /// rows of a same view would drift apart as the mouse wheel only ever reaches one of them.
+    /// </summary>
+    /// <remarks>
+    /// Zooming is a mini mode affordance: it is the only mode whose layout scales with it, so the
+    /// setter ignores anything coming in while the regular mode is up.
+    /// </remarks>
+    public double ZoomFactor
+    {
+        get;
+        set
+        {
+            if (IsMiniMode == false)
+                return;
+
+            if (SetValue(ref field, value))
+            {
+                PersistedZoomFactor = field;
+
+                // Right away, so the layout transforms follow the mouse wheel and the mini mode
+                // window resizes as the user scrolls.
+                ZoomFactorChanged?.Invoke(this, EventArgs.Empty);
+
+                // Re-rasterizing the icons is expensive, so it waits for the scrolling to settle.
+                refreshRendersThrottler.Reset();
+            }
+        }
+    } = PersistedZoomFactor;
+
+    /// <summary>
+    /// Raised as soon as the zoom changes, to let the rows scale immediately.
+    /// </summary>
+    public event EventHandler? ZoomFactorChanged;
+
+    /// <summary>
+    /// Raised once the zoom settled, to let the rows re-render at the new resolution.
+    /// </summary>
+    public event EventHandler? RenderRefreshRequested;
+
+    private static double PersistedZoomFactor = 1.0;
+
+    private readonly Throttler refreshRendersThrottler;
+
+    static RootViewModel()
+    {
+        RasterizedImageContainer.Initialize(() => PersistedZoomFactor);
+    }
+
+    private void ForceRender()
+    {
+        // The icons are rasterized at the zoom factor, so the cache has to go before re-rendering.
+        RasterizedImageContainer.ClearCache();
+
+        RenderRefreshRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Labels of the view selector, in the order of the <see cref="ViewType"/> values.
+    /// </summary>
+    public static IReadOnlyList<string> ViewTypeNames { get; } =
+        [.. ViewTypeExtensions.All.Select(x => x.ToDisplayName())];
 
     public SaveSlotSelectorViewModel SelectorViewModel { get; } = new SaveSlotSelectorViewModel();
 
-    private readonly Func<Task<WeaponUsageSaveSlotInfo?>> onBeginMiniMode;
+    private readonly Func<Task<WeaponUsageSaveSlot?>> onBeginMiniMode;
 
-    private WeaponUsageSaveSlotInfo? miniModeSelection;
+    private WeaponUsageSaveSlot? miniModeSelection;
 
-    public RootViewModel(Func<Task<WeaponUsageSaveSlotInfo?>> onBeginMiniMode)
+    public RootViewModel(Func<Task<WeaponUsageSaveSlot?>> onBeginMiniMode)
     {
         ArgumentNullException.ThrowIfNull(onBeginMiniMode);
 
         this.onBeginMiniMode = onBeginMiniMode;
+
+        refreshRendersThrottler = new Throttler(ForceRender, 500);
 
         Accounts = new ReadOnlyObservableCollection<AccountViewModel>(accounts);
 
@@ -151,7 +224,7 @@ public class RootViewModel : ViewModelBase
 
         foreach (AccountViewModel account in Accounts)
         {
-            if (account.UserId != miniModeSelection.SaveDataInfo.UserId)
+            if (account.UserId != miniModeSelection.SaveDataInfo.SteamAccountId.ToString())
             {
                 account.IsVisible = false;
                 continue;
@@ -173,7 +246,7 @@ public class RootViewModel : ViewModelBase
 
         var taskList = new List<Task>();
 
-        foreach (SaveDataInfo saveDataInfo in FileSystemUtils.EnumerateSaveDataInfo())
+        foreach (WildsSaveDataInfo saveDataInfo in WildsSaveLocator.EnumerateSaveDataInfo())
         {
             var accountViewModel = new AccountViewModel(this, saveDataInfo);
             accounts.Add(accountViewModel);

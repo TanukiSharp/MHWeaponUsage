@@ -4,7 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using MHWSaveUtils;
+using MHWildsSaveUtils;
 
 namespace MHWWeaponUsage.ViewModels;
 
@@ -24,11 +24,11 @@ public sealed class AccountViewModel : ViewModelBase, IDisposable
     public ICommand MiniModeToggleCommand => rootViewModel.MiniModeToggleCommand;
 
     private readonly RootViewModel rootViewModel;
-    private readonly string saveDataFullFilename;
+    private readonly WildsSaveDataInfo saveDataInfo;
 
     private SaveDataFileMonitor? saveDataFileMonitor;
 
-    public AccountViewModel(RootViewModel rootViewModel, SaveDataInfo saveDataInfo)
+    public AccountViewModel(RootViewModel rootViewModel, WildsSaveDataInfo saveDataInfo)
     {
         ArgumentNullException.ThrowIfNull(rootViewModel);
 
@@ -36,9 +36,9 @@ public sealed class AccountViewModel : ViewModelBase, IDisposable
             throw new ArgumentException($"Argument '{nameof(saveDataInfo)}' is invalid", nameof(saveDataInfo));
 
         this.rootViewModel = rootViewModel;
+        this.saveDataInfo = saveDataInfo;
 
-        UserId = saveDataInfo.UserId;
-        saveDataFullFilename = saveDataInfo.SaveDataFullFilename;
+        UserId = saveDataInfo.SteamAccountId.ToString();
 
         SaveDataItems = new ReadOnlyObservableCollection<SaveDataSlotViewModel>(saveDataItems);
     }
@@ -47,7 +47,8 @@ public sealed class AccountViewModel : ViewModelBase, IDisposable
     {
         await LoadSaveDataAsync(CancellationToken.None);
 
-        saveDataFileMonitor = new SaveDataFileMonitor(saveDataFullFilename, 0);
+        // The game writes the file in bursts, so the monitor debounces before firing.
+        saveDataFileMonitor = new SaveDataFileMonitor(saveDataInfo.SaveDataFullFilename);
         saveDataFileMonitor.SaveDataFileChanged += OnSaveDataFileChanged;
     }
 
@@ -70,25 +71,29 @@ public sealed class AccountViewModel : ViewModelBase, IDisposable
 
     private async Task LoadSaveDataAsync(CancellationToken cancellationToken)
     {
-        byte[] buffer = await File.ReadAllBytesAsync(saveDataFullFilename, cancellationToken);
+        byte[] encryptedContent = await File.ReadAllBytesAsync(saveDataInfo.SaveDataFullFilename, cancellationToken);
 
-        var crypto = new Crypto();
-        await crypto.DecryptAsync(buffer);
+        // Decrypting, decompressing and scanning a 16 MB payload is far too slow for the UI thread.
+        System.Collections.Generic.IReadOnlyList<WeaponUsageSaveSlot> saveSlots = await Task.Run(
+            () =>
+            {
+                byte[] saveData = WildsSaveFile.Decrypt(encryptedContent, saveDataInfo.SteamId64);
+                return WildsWeaponUsageReader.ReadUsedSaveSlots(saveData);
+            },
+            cancellationToken);
 
         if (cancellationToken.IsCancellationRequested)
             return;
-
-        using var weaponUsageReader = new WeaponUsageReader(new MemoryStream(buffer));
 
         foreach (SaveDataSlotViewModel saveDataItem in saveDataItems)
             saveDataItem.Dispose();
 
         saveDataItems.Clear();
 
-        foreach (WeaponUsageSaveSlotInfo saveSlotInfo in weaponUsageReader.Read())
+        foreach (WeaponUsageSaveSlot saveSlot in saveSlots)
         {
-            saveSlotInfo.SetSaveDataInfo(new SaveDataInfo(UserId, saveDataFullFilename));
-            saveDataItems.Add(new SaveDataSlotViewModel(rootViewModel, saveSlotInfo));
+            saveSlot.SaveDataInfo = saveDataInfo;
+            saveDataItems.Add(new SaveDataSlotViewModel(rootViewModel, saveSlot));
         }
 
         rootViewModel.ApplyMiniModeVisibility();

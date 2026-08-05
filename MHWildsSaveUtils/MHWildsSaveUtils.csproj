@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>MHWildsSaveUtils</RootNamespace>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Official MandarinJuice game profile for Monster Hunter Wilds, taken as-is from the
+      MandarinJuice releases (_profiles.zip). It carries the Mandarin seed and the platform
+      settings the cipher needs.
+    -->
+    <EmbeddedResource Include="GameProfiles\Monster Hunter Wilds v1.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MandarinJuice\MandarinJuiceCore\MandarinJuiceCore.csproj" />
+  </ItemGroup>
+
+</Project>

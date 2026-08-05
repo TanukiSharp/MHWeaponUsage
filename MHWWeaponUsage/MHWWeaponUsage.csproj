@@ -30,7 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MHWSaveUtils\MHWSaveUtils\MHWSaveUtils.csproj" />
+    <ProjectReference Include="..\MHWildsSaveUtils\MHWildsSaveUtils.csproj" />
   </ItemGroup>
 
 </Project>

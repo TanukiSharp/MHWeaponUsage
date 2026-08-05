@@ -16,27 +16,22 @@
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="B"/>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="C"/>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="D"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="E"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Margin="1 1 8 1" Grid.Column="0">
                                     <Run Text="Name: "/>
-                                    <Run Text="{Binding Name, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
+                                    <Run Text="{Binding HunterName, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
                                 </TextBlock>
                                 <TextBlock Margin="1 1 8 1" Grid.Column="1">
-                                    <Run Text="HR: "/>
-                                    <Run Text="{Binding HR, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
+                                    <Run Text="Slot: "/>
+                                    <Run Text="{Binding SlotNumber, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
                                 </TextBlock>
                                 <TextBlock Margin="1 1 8 1" Grid.Column="2">
-                                    <Run Text="MR: "/>
-                                    <Run Text="{Binding MR, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
-                                </TextBlock>
-                                <TextBlock Margin="1 1 8 1" Grid.Column="3">
                                     <Run Text="Playtime: "/>
                                     <Run Text="{Binding Playtime, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
                                 </TextBlock>
-                                <TextBlock Margin="1 1 8 1" Grid.Column="4">
-                                    <Run Text="Zeni: "/>
-                                    <Run Text="{Binding Zeni, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
+                                <TextBlock Margin="1 1 8 1" Grid.Column="3">
+                                    <Run Text="Quests: "/>
+                                    <Run Text="{Binding QuestCount, Mode=OneTime}" FontWeight="Bold" Foreground="Blue"/>
                                 </TextBlock>
                             </Grid>
                         </Border>
