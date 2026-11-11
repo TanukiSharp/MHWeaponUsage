@@ -19,8 +19,8 @@ public enum WeaponType
     ChargeBlade = 9,
     InsectGlaive = 10,
     Bow = 11,
-    LightBowgun = 12,
-    HeavyBowgun = 13,
+    HeavyBowgun = 12,
+    LightBowgun = 13,
 }
 
 public static class WeaponTypeExtensions
@@ -32,7 +32,9 @@ public static class WeaponTypeExtensions
 
     /// <summary>
     /// The weapon types in the order the game's hunter profile displays them. The save data order
-    /// differs: the profile shows the Long Sword second, whereas the save data keeps it fourth.
+    /// differs: the profile shows the Long Sword second, whereas the save data keeps it fourth,
+    /// and it shows the Light Bowgun before the Heavy Bowgun, whereas the save data stores the
+    /// Heavy Bowgun first.
     /// </summary>
     public static readonly WeaponType[] DisplayOrder =
     [
